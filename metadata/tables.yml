@@ -1,0 +1,101 @@
+# Table and column descriptions for the copilot catalog.
+
+catalog: copilot
+
+tables:
+  bronze.trips_raw:
+    description: >-
+      Raw NYC yellow taxi trips (Jan-Feb 2016) as received from the source,
+      plus ingestion metadata. One row per received record.
+      May contain duplicates and invalid values; use silver.trips for analysis.
+    columns:
+      tpep_pickup_datetime: Time the meter was engaged (trip start).
+      tpep_dropoff_datetime: Time the meter was disengaged (trip end).
+      trip_distance: Trip distance in miles reported by the taximeter.
+      fare_amount: Time-and-distance fare in US dollars, excluding tips, tolls and surcharges.
+      pickup_zip: US zip code where the trip started.
+      dropoff_zip: US zip code where the trip ended.
+      _ingested_at: Timestamp when this row was loaded into bronze.
+      _source: Source the row was loaded from.
+      _batch_date: Pickup date of the trip, used to group rows into daily batches.
+
+  silver.trips:
+    description: >-
+      Cleaned, deduplicated taxi trips that passed every data quality rule. One row per trip.
+      Duplicates are removed on all six business columns. Use this table for analysis.
+    columns:
+      tpep_pickup_datetime: Time the meter was engaged (trip start).
+      tpep_dropoff_datetime: Time the meter was disengaged (trip end).
+      trip_distance: Trip distance in miles reported by the taximeter.
+      fare_amount: Time-and-distance fare in US dollars, excluding tips, tolls and surcharges.
+      pickup_zip: US zip code where the trip started.
+      dropoff_zip: US zip code where the trip ended.
+      _ingested_at: Timestamp when the row was loaded into bronze.
+      _source: Source the row was originally loaded from.
+      _batch_date: Pickup date of the trip.
+
+  silver.trips_quarantine:
+    description: >-
+      Trips rejected by silver data quality rules, kept for audit and investigation.
+      One row per rejected trip, with the first rule it failed.
+    columns:
+      tpep_pickup_datetime: Time the meter was engaged (trip start).
+      tpep_dropoff_datetime: Time the meter was disengaged (trip end).
+      trip_distance: Trip distance in miles reported by the taximeter.
+      fare_amount: Fare in US dollars as received.
+      pickup_zip: US zip code where the trip started.
+      dropoff_zip: US zip code where the trip ended.
+      _ingested_at: Timestamp when the row was loaded into bronze.
+      _source: Source the row was originally loaded from.
+      _batch_date: Pickup date of the trip.
+      failed_rule: >-
+        Data quality rule the row failed. One of non_positive_fare, fare_too_high (fare above 500 USD),
+        negative_distance, dropoff_before_pickup.
+
+  gold.daily_trip_kpis:
+    description: >-
+      Daily trip KPIs built from silver.trips. One row per pickup date.
+      Revenue is the sum of fare_amount.
+    columns:
+      trip_date: Pickup date.
+      trips: Number of valid trips that started on this date.
+      revenue: Sum of fare_amount in US dollars for the date, rounded to 2 decimals.
+      avg_fare: Average fare_amount in US dollars, rounded to 2 decimals.
+      avg_distance_miles: Average trip distance in miles, rounded to 2 decimals.
+
+  gold.daily_revenue_by_zip:
+    description: >-
+      Daily trips and revenue per pickup zip code, built from silver.trips.
+      One row per pickup date and pickup zip. A zip with no trips on a date has no row.
+    columns:
+      trip_date: Pickup date.
+      pickup_zip: US zip code where the trips started.
+      trips: Number of valid trips from this zip on this date.
+      revenue: Sum of fare_amount in US dollars, rounded to 2 decimals.
+
+  ops.pipeline_runs:
+    description: >-
+      Run log for the pipeline. One row per layer run, plus PARTIAL alert rows for specific
+      batch dates where expected source data did not arrive. Check here first when numbers look wrong.
+    columns:
+      run_id: Unique ID of this log entry (UUID).
+      job_run_id: Lakeflow Job run ID, or "manual" when none was passed.
+      layer: Pipeline layer that ran (bronze, silver or gold).
+      batch_date: Date the entry refers to. Null for a full load across all dates.
+      rows_in: Rows read by the layer (or rows expected, for alert rows).
+      rows_out: Rows written by the layer (or rows received, for alert rows). For gold, the rows in daily_trip_kpis.
+      status: SUCCESS, PARTIAL (incomplete data) or FAILED (the layer raised an error).
+      started_at: Time the layer run started.
+      finished_at: Time the log entry was written.
+      notes: Free-text details, such as duplicates removed, rows quarantined or the error message.
+
+  ops.dq_results:
+    description: >-
+      Data quality results from the silver layer. One row per batch date and rule where at least
+      one row failed. Duplicates are recorded as rule_name duplicate.
+    columns:
+      batch_date: Pickup date of the affected rows.
+      rule_name: Rule that failed (duplicate, non_positive_fare, fare_too_high, negative_distance, dropoff_before_pickup).
+      failed_count: Number of rows that failed the rule on this date.
+      total_count: Total rows received in bronze on this date.
+      checked_at: Time the check ran.

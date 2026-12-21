@@ -34,6 +34,8 @@ All tables live in the `copilot` catalog.
 | Ops | `ops.pipeline_runs` | a log entry for a layer's run |
 | Ops | `ops.dq_results` | a day and rule: failed rows and total rows |
 
+Every table and column is described in [`metadata/tables.yml`](metadata/tables.yml).
+
 ## Data quality
 
 Silver checks each trip in this order and records the first rule it breaks:
