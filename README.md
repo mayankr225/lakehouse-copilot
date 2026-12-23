@@ -9,37 +9,56 @@ The pipeline runs as a Lakeflow Job on Unity Catalog and Delta tables. Document 
 ## Architecture
 
 ```mermaid
+%%{init: {"flowchart": {"curve": "basis", "nodeSpacing": 40, "rankSpacing": 60}}}%%
 flowchart LR
-    SRC[(samples.nyctaxi.trips)] --> JOB
-    YML[/metadata/tables.yml/] --> JOB
+    SRC[("samples.nyctaxi.trips")]:::source --> JOB
+    YML[/"metadata/tables.yml"/]:::source --> JOB
 
-    subgraph JOB[Lakeflow Job]
+    subgraph JOB["Lakeflow Job"]
         direction TB
-        B[02_bronze] --> S[03_silver]
-        S --> G[04_gold]
-        G --> M[05_apply_descriptions]
+        B("02_bronze") --> S("03_silver")
+        S --> G("04_gold")
+        G --> M("05_apply_descriptions")
     end
 
-    subgraph UC[Unity Catalog: copilot]
+    subgraph UC["Unity Catalog: copilot"]
         direction LR
-        BT[(bronze)]
-        ST[(silver)]
-        GT[(gold)]
-        OT[(ops)]
+        BT[("bronze")]:::bronze
+        ST[("silver")]:::silver
+        GT[("gold")]:::gold
+        OT[("ops")]:::ops
     end
 
-    subgraph DOCS[Document search]
+    subgraph DOCS["Document search"]
         direction TB
-        C[06_build_doc_chunks] --> DC[(ops.doc_chunks)]
-        DC --> IX[(AI Search index)]
+        C("06_build_doc_chunks") --> DC[("ops.doc_chunks")]
+        DC --> IX[("AI Search index")]
     end
 
-    JOB --> UC
+    JOB ==> UC
     UC -->|descriptions| DOCS
-    RB[/docs/runbooks/] --> DOCS
-    UC <-->|list_tables<br/>describe_table<br/>run_sql| SV[MCP server]
+    RB[/"docs/runbooks"/]:::source --> DOCS
+    UC <-->|"list_tables<br/>describe_table<br/>run_sql"| SV{{"MCP server"}}:::mcp
     DOCS <-->|search_docs| SV
-    SV <-->|MCP| AI[AI client]
+    SV <-->|MCP| AI(["AI client"]):::ai
+
+    classDef source fill:#f4f4f5,stroke:#a1a1aa,color:#27272a
+    classDef bronze fill:#f3e3d3,stroke:#b87333,color:#5c3317
+    classDef silver fill:#eef1f4,stroke:#8a96a3,color:#334155
+    classDef gold fill:#fbefc7,stroke:#c9a227,color:#5c4a0b
+    classDef ops fill:#dbeafe,stroke:#3b82f6,color:#1e3a8a
+    classDef mcp fill:#ede9fe,stroke:#7c3aed,color:#3b0764,stroke-width:2px
+    classDef ai fill:#7c3aed,stroke:#5b21b6,color:#ffffff,stroke-width:2px
+    classDef step fill:#ffffff,stroke:#2563eb,color:#1e293b
+    classDef doc fill:#ffffff,stroke:#0d9488,color:#134e4a
+    class B,S,G,M step
+    class C,DC,IX doc
+
+    style JOB fill:#eff6ff,stroke:#2563eb,stroke-width:1.5px,color:#1e3a8a
+    style UC fill:#f8fafc,stroke:#64748b,stroke-width:1.5px,color:#334155
+    style DOCS fill:#f0fdfa,stroke:#0d9488,stroke-width:1.5px,color:#134e4a
+
+    linkStyle default stroke:#64748b,stroke-width:1.5px
 ```
 
 All tables live in the `copilot` catalog.
