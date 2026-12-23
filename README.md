@@ -9,35 +9,35 @@ The pipeline runs as a Lakeflow Job on Unity Catalog and Delta tables. Document 
 ## Architecture
 
 ```mermaid
-flowchart TB
+flowchart LR
     SRC[(samples.nyctaxi.trips)] --> JOB
     YML[/metadata/tables.yml/] --> JOB
 
-    subgraph JOB[Lakeflow Job: lakehouse_copilot_pipeline]
-        direction LR
-        B[02_bronze<br/>raw trips + metadata] --> S[03_silver<br/>dedupe + quality rules]
-        S --> G[04_gold<br/>daily KPIs]
-        G --> M[05_apply_descriptions<br/>table and column docs]
+    subgraph JOB[Lakeflow Job]
+        direction TB
+        B[02_bronze] --> S[03_silver]
+        S --> G[04_gold]
+        G --> M[05_apply_descriptions]
     end
 
     subgraph UC[Unity Catalog: copilot]
-        direction TB
-        BT[(bronze<br/>trips_raw)]
-        ST[(silver<br/>trips<br/>trips_quarantine)]
-        GT[(gold<br/>daily_trip_kpis<br/>daily_revenue_by_zip)]
-        OT[(ops<br/>pipeline_runs<br/>dq_results)]
+        direction LR
+        BT[(bronze)]
+        ST[(silver)]
+        GT[(gold)]
+        OT[(ops)]
     end
 
     subgraph DOCS[Document search]
-        direction LR
+        direction TB
         C[06_build_doc_chunks] --> DC[(ops.doc_chunks)]
-        DC --> IX[(ops.doc_chunks_index<br/>AI Search)]
+        DC --> IX[(AI Search index)]
     end
 
-    JOB -->|tables, descriptions, run log| UC
-    UC -->|table descriptions| DOCS
+    JOB --> UC
+    UC -->|descriptions| DOCS
     RB[/docs/runbooks/] --> DOCS
-    UC <-->|list_tables<br/>describe_table<br/>run_sql| SV[MCP server<br/>mcp_server/server.py]
+    UC <-->|list_tables<br/>describe_table<br/>run_sql| SV[MCP server]
     DOCS <-->|search_docs| SV
     SV <-->|MCP| AI[AI client]
 ```
