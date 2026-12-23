@@ -8,6 +8,7 @@ text { font-family: -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif; fil
 .name { font-size: 15px; font-weight: 600; }
 .small { font-size: 12.5px; fill: #64748b; }
 .code { font-size: 13px; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+text.on-dark { fill: #ffffff; }
 .arrow { stroke: #94a3b8; stroke-width: 2; }
 </style>
 <marker id="h" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#94a3b8"/></marker>
@@ -67,8 +68,8 @@ text { font-family: -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif; fil
 <rect x="844" y="290" width="126" height="40" rx="8" fill="#ffffff" stroke="#c7d2fe" stroke-width="1.5"/>
 <text x="907" y="315" class="code" text-anchor="middle">search_docs</text>
 <rect x="1022" y="175" width="76" height="80" rx="14" fill="#4f46e5"/>
-<text x="1060" y="211" class="heading" text-anchor="middle" fill="#ffffff">AI</text>
-<text x="1060" y="232" class="name" text-anchor="middle" fill="#ffffff">client</text>
+<text x="1060" y="211" class="heading on-dark" text-anchor="middle">AI</text>
+<text x="1060" y="232" class="name on-dark" text-anchor="middle">client</text>
 <line x1="160" y1="92" x2="192" y2="92" class="arrow" marker-end="url(#h)"/>
 <line x1="160" y1="172" x2="192" y2="172" class="arrow" marker-end="url(#h)"/>
 <line x1="160" y1="342" x2="192" y2="342" class="arrow" marker-end="url(#h)"/>
