@@ -20,6 +20,10 @@ CATALOG = "copilot"
 SCHEMAS = {"bronze", "silver", "gold", "ops"}  # schemas the AI may query
 MAX_ROWS = 200                                 # keeps answers small enough for the AI to read
 
+# The vector search index over copilot.ops.doc_chunks (runbooks and table descriptions)
+DOCS_INDEX = f"{CATALOG}.ops.doc_chunks_index"
+MAX_DOCS = 5                                   # most chunks search_docs returns at once
+
 # Name of the login saved by `databricks auth login` in ~/.databrickscfg.
 # Set the environment variable to use a different login without editing the code.
 PROFILE = os.getenv("DATABRICKS_CONFIG_PROFILE", "lakehouse")
@@ -152,6 +156,38 @@ def run_sql(query: str) -> dict:
         "row_count": len(rows),
         "truncated": bool(response.manifest.truncated),
     }
+
+
+@mcp.tool
+def search_docs(question: str, k: int = 3) -> dict:
+    """Search the team's runbooks and table descriptions for guidance on a problem.
+
+    Use this when numbers look wrong or a pipeline problem is described, to learn how
+    to investigate it: symptoms, SQL checks, likely causes and fixes. Describe the
+    problem in plain words, e.g. "one zip has no revenue on a day it usually has trips".
+    Returns up to k chunks (at most 5), best match first, each with its source.
+    Runbooks give general steps; check the real data with run_sql before concluding.
+    """
+    k = max(1, min(k, MAX_DOCS))  # the AI chooses k, but never more than 5
+    try:
+        # The same hybrid search as the retrieval test in 07_vector_index:
+        # meaning (vectors) plus keywords, so names like PARTIAL also match.
+        # The index is queried through the SDK, so no extra library is needed.
+        response = workspace().vector_search_indexes.query_index(
+            index_name=DOCS_INDEX,
+            columns=["chunk_id", "source", "title", "text"],
+            query_text=question,
+            num_results=k,
+            query_type="HYBRID",
+        )
+    except Exception as e:
+        return {"error": str(e)}
+
+    # Like run_sql, the result is a table: column names in the manifest, rows in data_array.
+    # The index adds a similarity "score" column at the end.
+    columns = [col.name for col in response.manifest.columns]
+    rows = (response.result.data_array if response.result else None) or []
+    return {"results": [dict(zip(columns, row)) for row in rows]}
 
 
 # Runs only when this file is started as a program, not when it is imported by a test.
