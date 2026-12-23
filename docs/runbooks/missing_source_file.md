@@ -8,6 +8,7 @@ Some rows for a day never arrived. Usually one vendor file or partition is missi
 - A pickup zip that has trips almost every day has no row in `copilot.gold.daily_revenue_by_zip` on the affected day. The table only has rows for days with trips, so a missing file shows as a missing row, not a zero.
 - The day's total in `copilot.gold.daily_trip_kpis` can look normal, because one zip is a small share of the day. Daily totals alone won't show this problem.
 - `copilot.ops.dq_results` shows nothing unusual. The rules only check rows that arrived.
+- Someone reports revenue or trips for a zip as zero, or a zip missing from a report, for one day."
 
 ## How to check
 
