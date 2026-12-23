@@ -1,10 +1,14 @@
 # Lakehouse Copilot
 
-A data pipeline on Databricks that turns raw NYC taxi trips into daily KPIs, with data quality checks, a quarantine for bad records, and a log of every run. It runs as a Lakeflow Job on Unity Catalog and Delta tables.
+A data pipeline on Databricks that turns raw NYC taxi trips into daily KPIs, with data quality checks, a quarantine for bad records, and a log of every run. An MCP server on top gives AI clients guarded, read-only access to the data and to a searchable set of runbooks, so they can look into data problems with real numbers.
+
+The pipeline runs as a Lakeflow Job on Unity Catalog and Delta tables. Document search uses Databricks AI Search.
 
 ![Lakeflow Job run with the bronze, silver and gold tasks all successful](docs/images/job-run.png)
 
 ## Architecture
+
+**Data pipeline**
 
 ```mermaid
 flowchart LR
@@ -24,6 +28,20 @@ flowchart LR
     B & S & G & M --> RUNS[(ops.pipeline_runs)]
 ```
 
+**Search and AI access**
+
+```mermaid
+flowchart LR
+    RB[/docs/runbooks/] --> C[06_build_doc_chunks]
+    UC[Unity Catalog<br/>table and column docs] --> C
+    C --> DC[(ops.doc_chunks)]
+    DC --> IX[(ops.doc_chunks_index<br/>AI Search)]
+    AI[AI client] <-->|MCP| SV[mcp_server/server.py]
+    SV -->|search_docs| IX
+    SV -->|run_sql| T[(bronze, silver, gold, ops)]
+    SV -->|list_tables, describe_table| UC
+```
+
 All tables live in the `copilot` catalog.
 
 | Layer | Table | One row is |
@@ -35,8 +53,9 @@ All tables live in the `copilot` catalog.
 | Gold | `gold.daily_revenue_by_zip` | a day and pickup zip: trips and revenue |
 | Ops | `ops.pipeline_runs` | a log entry for a layer's run |
 | Ops | `ops.dq_results` | a day and rule: failed rows and total rows |
+| Ops | `ops.doc_chunks` | a runbook section or a table description, ready for search |
 
-Every table and column is described in [`metadata/tables.yml`](metadata/tables.yml). The `05_apply_descriptions` task copies these descriptions into Unity Catalog on every run, so they show in Catalog Explorer and stay in place when a table is recreated.
+Every pipeline table and column is described in [`metadata/tables.yml`](metadata/tables.yml). The `05_apply_descriptions` task copies these descriptions into Unity Catalog on every run, so they show in Catalog Explorer and stay in place when a table is recreated.
 
 ## Data quality
 
@@ -79,7 +98,36 @@ The measured outcome of each incident is recorded in [`tests/incidents.md`](test
 | [`duplicate_batch.md`](docs/runbooks/duplicate_batch.md) | Data loaded more than once |
 | [`abnormal_fares.md`](docs/runbooks/abnormal_fares.md) | Fares wrong by a factor or out of range |
 
+## Document search
+
+`06_build_doc_chunks` splits the documentation into small, single-topic chunks: one per runbook section and one per table, taken from the descriptions in Unity Catalog. An AI Search index, `ops.doc_chunks_index`, embeds them with `databricks-qwen3-embedding-0-6b` and searches by meaning and keywords together (hybrid search).
+
+`07_vector_index` tests the search with six questions phrased the way an on-call engineer would ask them. The right document comes first for 5 of the 6 and is in the top 3 for all 6, so searches return three results by default.
+
+## MCP server
+
+[`mcp_server/server.py`](mcp_server/server.py) is a [Model Context Protocol](https://modelcontextprotocol.io) server built with FastMCP. It offers four tools:
+
+| Tool | What it does |
+|---|---|
+| `list_tables` | Lists the tables with their descriptions |
+| `describe_table` | Returns a table's columns, types and descriptions |
+| `run_sql` | Runs one `SELECT` query and returns the rows |
+| `search_docs` | Finds the runbook sections and table descriptions that match a question |
+
+**Guardrails.** `run_sql` parses each query with `sqlglot` before anything reaches Databricks:
+
+- Only a single `SELECT` statement is allowed, so `DROP`, `INSERT` or a second statement after a `;` is refused.
+- Every table must be in the `bronze`, `silver`, `gold` or `ops` schema of the `copilot` catalog, including tables inside subqueries.
+- Results stop at 200 rows, and a query is cancelled after 50 seconds.
+
+`search_docs` returns at most five results. Errors come back as text, so the AI can correct a query and try again.
+
+The server signs in with a saved Databricks CLI login, so there are no tokens in the code. Queries run with that login's permissions. For shared use, give it a login with read-only access to the `copilot` catalog.
+
 ## Running it
+
+**Pipeline**
 
 1. Clone this repository as a Git folder in Databricks.
 2. Create the `copilot` catalog and its `bronze`, `silver`, `gold` and `ops` schemas, using the cells in `pipeline/00_explore`.
@@ -87,6 +135,34 @@ The measured outcome of each incident is recorded in [`tests/incidents.md`](test
 4. Run `02_bronze`, `03_silver`, `04_gold` and `05_apply_descriptions` in that order, or as a Lakeflow Job with four dependent tasks. Give each task the parameter `job_run_id` with the value `{{job.run_id}}`.
 
 The source, `samples.nyctaxi.trips`, is a sample table included with Databricks.
+
+**Search index**
+
+1. Run `06_build_doc_chunks` to create `ops.doc_chunks`.
+2. Create an AI Search endpoint named `copilot_vs`.
+3. On `ops.doc_chunks`, create an index named `doc_chunks_index` in the `ops` schema: primary key `chunk_id`, embedding source column `text`, embedding model `databricks-qwen3-embedding-0-6b`, sync mode Triggered.
+4. Run `07_vector_index` to test the search. After changing a runbook, run `06_build_doc_chunks` again and sync the index.
+
+**MCP server**
+
+With Python 3.13 and the [Databricks CLI](https://docs.databricks.com/aws/en/dev-tools/cli/install) installed:
+
+```bash
+databricks auth login --host <your-workspace-url> --profile lakehouse
+
+python3 -m venv .venv
+source .venv/bin/activate
+pip install -r requirements.txt
+
+fastmcp list mcp_server/server.py
+fastmcp call mcp_server/server.py run_sql query="SELECT * FROM copilot.gold.daily_trip_kpis ORDER BY trips LIMIT 3"
+fastmcp call mcp_server/server.py search_docs question="Some fares look about 100 times too high"
+```
+
+| Environment variable | Purpose | Default |
+|---|---|---|
+| `DATABRICKS_CONFIG_PROFILE` | The CLI login to use | `lakehouse` |
+| `DATABRICKS_WAREHOUSE_ID` | The SQL warehouse that runs queries | The first one in the workspace |
 
 ## Notebooks
 
@@ -99,7 +175,9 @@ The source, `samples.nyctaxi.trips`, is a sample table included with Databricks.
 | `03_silver` | Removes duplicates, applies rules and quarantines bad rows |
 | `04_gold` | Builds the daily KPI tables |
 | `05_apply_descriptions` | Applies the descriptions in `metadata/tables.yml` to Unity Catalog |
+| `06_build_doc_chunks` | Splits the runbooks and table descriptions into chunks for search |
+| `07_vector_index` | Connects to the search index and tests retrieval |
 
 ## Tech stack
 
-Databricks, Unity Catalog, Delta Lake, PySpark and Lakeflow Jobs.
+Databricks, Unity Catalog, Delta Lake, PySpark, Lakeflow Jobs, Databricks AI Search, Model Context Protocol (FastMCP), Databricks SDK for Python and sqlglot.
