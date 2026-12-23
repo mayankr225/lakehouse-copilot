@@ -4,7 +4,7 @@ A data pipeline on Databricks that turns raw NYC taxi trips into daily KPIs, wit
 
 The pipeline runs as a Lakeflow Job on Unity Catalog and Delta tables. Document search uses Databricks AI Search.
 
-![Lakeflow Job run with the bronze, silver and gold tasks all successful](docs/images/job-run.png)
+![Lakeflow Job run history with all five tasks successful: Bronze, Silver, Gold, Descriptions and Build_Doc_Chunks](docs/images/job-run.png)
 
 ## Architecture
 
@@ -68,7 +68,7 @@ The measured outcome of each incident is recorded in [`tests/incidents.md`](test
 
 ## Document search
 
-`06_build_doc_chunks` splits the documentation into small, single-topic chunks: one per runbook section and one per table, taken from the descriptions in Unity Catalog. An AI Search index, `ops.doc_chunks_index`, embeds them with `databricks-qwen3-embedding-0-6b` and searches by meaning and keywords together (hybrid search).
+The job's last task, `06_build_doc_chunks`, splits the documentation into small, single-topic chunks: one per runbook section and one per table, taken from the descriptions in Unity Catalog. An AI Search index, `ops.doc_chunks_index`, embeds them with `databricks-qwen3-embedding-0-6b` and searches by meaning and keywords together (hybrid search). Each job run ends by starting an index sync, so search stays up to date with the runbooks and descriptions.
 
 `07_vector_index` tests the search with six questions phrased the way an on-call engineer would ask them. The right document comes first for 5 of the 6 and is in the top 3 for all 6, so searches return three results by default.
 
@@ -100,16 +100,17 @@ The server signs in with a saved Databricks CLI login, so there are no tokens in
 1. Clone this repository as a Git folder in Databricks.
 2. Create the `copilot` catalog and its `bronze`, `silver`, `gold` and `ops` schemas, using the cells in `pipeline/00_explore`.
 3. Run `pipeline/01_setup` to create the run log table.
-4. Run `02_bronze`, `03_silver`, `04_gold` and `05_apply_descriptions` in that order, or as a Lakeflow Job with four dependent tasks. Give each task the parameter `job_run_id` with the value `{{job.run_id}}`.
+4. Run `02_bronze`, `03_silver`, `04_gold`, `05_apply_descriptions` and `06_build_doc_chunks` in that order, or as a Lakeflow Job with five dependent tasks. Give each task the parameter `job_run_id` with the value `{{job.run_id}}`.
 
 The source, `samples.nyctaxi.trips`, is a sample table included with Databricks.
 
 **Search index**
 
-1. Run `06_build_doc_chunks` to create `ops.doc_chunks`.
-2. Create an AI Search endpoint named `copilot_vs`.
-3. On `ops.doc_chunks`, create an index named `doc_chunks_index` in the `ops` schema: primary key `chunk_id`, embedding source column `text`, embedding model `databricks-qwen3-embedding-0-6b`, sync mode Triggered.
-4. Run `07_vector_index` to test the search. After changing a runbook, run `06_build_doc_chunks` again and sync the index.
+After the first pipeline run:
+
+1. Create an AI Search endpoint named `copilot_vs`.
+2. On `ops.doc_chunks`, create an index named `doc_chunks_index` in the `ops` schema: primary key `chunk_id`, embedding source column `text`, embedding model `databricks-qwen3-embedding-0-6b`, sync mode Triggered.
+3. Run `07_vector_index` to test the search.
 
 **MCP server**
 
@@ -143,7 +144,7 @@ fastmcp call mcp_server/server.py search_docs question="Some fares look about 10
 | `03_silver` | Removes duplicates, applies rules and quarantines bad rows |
 | `04_gold` | Builds the daily KPI tables |
 | `05_apply_descriptions` | Applies the descriptions in `metadata/tables.yml` to Unity Catalog |
-| `06_build_doc_chunks` | Splits the runbooks and table descriptions into chunks for search |
+| `06_build_doc_chunks` | Splits the runbooks and table descriptions into chunks and syncs the search index |
 | `07_vector_index` | Connects to the search index and tests retrieval |
 
 ## Tech stack
