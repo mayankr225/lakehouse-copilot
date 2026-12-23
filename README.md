@@ -12,6 +12,7 @@ flowchart LR
     subgraph JOB[Lakeflow Job: lakehouse_copilot_pipeline]
         B[02_bronze<br/>raw trips + metadata] --> S[03_silver<br/>dedupe + quality rules]
         S --> G[04_gold<br/>daily KPIs]
+        G --> M[05_apply_descriptions<br/>table and column docs]
     end
     B --> BT[(bronze.trips_raw)]
     S --> ST[(silver.trips)]
@@ -19,7 +20,8 @@ flowchart LR
     S --> DQ[(ops.dq_results)]
     G --> G1[(gold.daily_trip_kpis)]
     G --> G2[(gold.daily_revenue_by_zip)]
-    B & S & G --> RUNS[(ops.pipeline_runs)]
+    YML[/metadata/tables.yml/] --> M
+    B & S & G & M --> RUNS[(ops.pipeline_runs)]
 ```
 
 All tables live in the `copilot` catalog.
@@ -34,7 +36,7 @@ All tables live in the `copilot` catalog.
 | Ops | `ops.pipeline_runs` | a log entry for a layer's run |
 | Ops | `ops.dq_results` | a day and rule: failed rows and total rows |
 
-Every table and column is described in [`metadata/tables.yml`](metadata/tables.yml).
+Every table and column is described in [`metadata/tables.yml`](metadata/tables.yml). The `05_apply_descriptions` task copies these descriptions into Unity Catalog on every run, so they show in Catalog Explorer and stay in place when a table is recreated.
 
 ## Data quality
 
@@ -53,7 +55,7 @@ Failed trips go to the quarantine table instead of being deleted, so they can be
 
 ## Run logging and failures
 
-Each layer writes its rows in, rows out, status, start and finish time, and notes to `ops.pipeline_runs`. The status is `SUCCESS`, `PARTIAL` or `FAILED`. When a layer fails, the error is logged and raised again, so the job stops before the next layer runs.
+Each layer writes its rows in, rows out, status, start and finish time, and notes to `ops.pipeline_runs`. Every row also records the Lakeflow Job run ID, passed to each task as the `job_run_id` parameter, so each log entry links back to the exact run that wrote it. The status is `SUCCESS`, `PARTIAL` or `FAILED`. When a layer fails, the error is logged and raised again, so the job stops before the next layer runs.
 
 ## Simulated incidents
 
@@ -65,12 +67,14 @@ The bronze notebook adds three common production problems to the data, so the ch
 | 2016-02-12 | No trips from pickup zip 10001 | A vendor file that never arrived | `PARTIAL` entry in `ops.pipeline_runs` |
 | 2016-02-20 | Some fares are multiplied by 100 | A unit error at the source | `fare_too_high` rule |
 
+The measured outcome of each incident is recorded in [`tests/incidents.md`](tests/incidents.md).
+
 ## Running it
 
 1. Clone this repository as a Git folder in Databricks.
 2. Create the `copilot` catalog and its `bronze`, `silver`, `gold` and `ops` schemas, using the cells in `pipeline/00_explore`.
 3. Run `pipeline/01_setup` to create the run log table.
-4. Run `02_bronze`, `03_silver` and `04_gold` in that order, or as a Lakeflow Job with three dependent tasks.
+4. Run `02_bronze`, `03_silver`, `04_gold` and `05_apply_descriptions` in that order, or as a Lakeflow Job with four dependent tasks. Give each task the parameter `job_run_id` with the value `{{job.run_id}}`.
 
 The source, `samples.nyctaxi.trips`, is a sample table included with Databricks.
 
@@ -84,6 +88,7 @@ The source, `samples.nyctaxi.trips`, is a sample table included with Databricks.
 | `02_bronze` | Loads raw trips |
 | `03_silver` | Removes duplicates, applies rules and quarantines bad rows |
 | `04_gold` | Builds the daily KPI tables |
+| `05_apply_descriptions` | Applies the descriptions in `metadata/tables.yml` to Unity Catalog |
 
 ## Tech stack
 
