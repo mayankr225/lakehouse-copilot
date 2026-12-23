@@ -69,6 +69,16 @@ The bronze notebook adds three common production problems to the data, so the ch
 
 The measured outcome of each incident is recorded in [`tests/incidents.md`](tests/incidents.md).
 
+## Runbooks
+
+[`docs/runbooks/`](docs/runbooks/) has a guide for each common data problem, with symptoms, SQL checks against these tables, likely causes, fixes and prevention:
+
+| Runbook | Problem |
+|---|---|
+| [`missing_source_file.md`](docs/runbooks/missing_source_file.md) | Rows or partitions that never arrived |
+| [`duplicate_batch.md`](docs/runbooks/duplicate_batch.md) | Data loaded more than once |
+| [`abnormal_fares.md`](docs/runbooks/abnormal_fares.md) | Fares wrong by a factor or out of range |
+
 ## Running it
 
 1. Clone this repository as a Git folder in Databricks.
