@@ -8,38 +8,38 @@ The pipeline runs as a Lakeflow Job on Unity Catalog and Delta tables. Document 
 
 ## Architecture
 
-**Data pipeline**
-
 ```mermaid
-flowchart LR
-    SRC[(samples.nyctaxi.trips)] --> B
+flowchart TB
+    SRC[(samples.nyctaxi.trips)] --> JOB
+    YML[/metadata/tables.yml/] --> JOB
+
     subgraph JOB[Lakeflow Job: lakehouse_copilot_pipeline]
+        direction LR
         B[02_bronze<br/>raw trips + metadata] --> S[03_silver<br/>dedupe + quality rules]
         S --> G[04_gold<br/>daily KPIs]
         G --> M[05_apply_descriptions<br/>table and column docs]
     end
-    B --> BT[(bronze.trips_raw)]
-    S --> ST[(silver.trips)]
-    S --> SQ[(silver.trips_quarantine)]
-    S --> DQ[(ops.dq_results)]
-    G --> G1[(gold.daily_trip_kpis)]
-    G --> G2[(gold.daily_revenue_by_zip)]
-    YML[/metadata/tables.yml/] --> M
-    B & S & G & M --> RUNS[(ops.pipeline_runs)]
-```
 
-**Search and AI access**
+    subgraph UC[Unity Catalog: copilot]
+        direction TB
+        BT[(bronze<br/>trips_raw)]
+        ST[(silver<br/>trips<br/>trips_quarantine)]
+        GT[(gold<br/>daily_trip_kpis<br/>daily_revenue_by_zip)]
+        OT[(ops<br/>pipeline_runs<br/>dq_results)]
+    end
 
-```mermaid
-flowchart LR
-    RB[/docs/runbooks/] --> C[06_build_doc_chunks]
-    UC[Unity Catalog<br/>table and column docs] --> C
-    C --> DC[(ops.doc_chunks)]
-    DC --> IX[(ops.doc_chunks_index<br/>AI Search)]
-    AI[AI client] <-->|MCP| SV[mcp_server/server.py]
-    SV -->|search_docs| IX
-    SV -->|run_sql| T[(bronze, silver, gold, ops)]
-    SV -->|list_tables, describe_table| UC
+    subgraph DOCS[Document search]
+        direction LR
+        C[06_build_doc_chunks] --> DC[(ops.doc_chunks)]
+        DC --> IX[(ops.doc_chunks_index<br/>AI Search)]
+    end
+
+    JOB -->|tables, descriptions, run log| UC
+    UC -->|table descriptions| DOCS
+    RB[/docs/runbooks/] --> DOCS
+    UC <-->|list_tables<br/>describe_table<br/>run_sql| SV[MCP server<br/>mcp_server/server.py]
+    DOCS <-->|search_docs| SV
+    SV <-->|MCP| AI[AI client]
 ```
 
 All tables live in the `copilot` catalog.
