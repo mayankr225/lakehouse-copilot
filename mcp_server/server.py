@@ -26,7 +26,8 @@ MAX_DOCS = 5                                   # most chunks search_docs returns
 
 # Name of the login saved by `databricks auth login` in ~/.databrickscfg.
 # Set the environment variable to use a different login without editing the code.
-PROFILE = os.getenv("DATABRICKS_CONFIG_PROFILE", "lakehouse")
+# Inside a Databricks App there is no saved login: the app brings its own, so use none.
+PROFILE = None if "DATABRICKS_APP_NAME" in os.environ else os.getenv("DATABRICKS_CONFIG_PROFILE", "lakehouse")
 
 # Create the server. Clients see this name when they connect.
 mcp = FastMCP("lakehouse-copilot")

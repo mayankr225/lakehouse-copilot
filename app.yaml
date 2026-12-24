@@ -1,0 +1,7 @@
+# How Databricks starts the chat app
+command: ['streamlit', 'run', 'app/app.py']
+
+env:
+  # The warehouse attached to the app under the key sql-warehouse
+  - name: 'DATABRICKS_WAREHOUSE_ID'
+    valueFrom: 'sql-warehouse'

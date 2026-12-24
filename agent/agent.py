@@ -7,18 +7,21 @@ import mlflow
 
 from databricks.sdk import WorkspaceClient
 from fastmcp import Client
+from fastmcp.client.transports import PythonStdioTransport
 from pathlib import Path
 from openai import OpenAI
 
 MODEL = "system.ai.gpt-oss-120b"
-PROFILE = os.getenv("DATABRICKS_CONFIG_PROFILE", "lakehouse")
+# Databricks gives an app its own login. Everywhere else, use the saved one.
+IN_APP = "DATABRICKS_APP_NAME" in os.environ
+PROFILE = None if IN_APP else os.getenv("DATABRICKS_CONFIG_PROFILE", "lakehouse")
 SERVER = Path("mcp_server/server.py")  # FastMCP starts this file as the tool server
 MAX_STEPS = 25  # a full investigation takes 11 to 24 rounds; also stops a confused model from looping forever
 
 # The model reads this before every question. It's a separate file so git shows each change.
 SYSTEM_PROMPT = Path("agent/prompt.md").read_text()
 # Save a trace of every question in Databricks, using the same login
-mlflow.set_tracking_uri(f"databricks://{PROFILE}")
+mlflow.set_tracking_uri(f"databricks://{PROFILE}" if PROFILE else "databricks")
 mlflow.set_experiment("/Shared/lakehouse-copilot")  # the page where the traces appear
 mlflow.openai.autolog()  # records every model call for us
 
@@ -49,8 +52,9 @@ async def ask(question: str, on_step=print_step) -> str:
         {"role": "user", "content": question},
     ]
 
-    # Start the MCP server, and stop it when this block ends
-    async with Client(SERVER) as mcp:
+    # Start the MCP server, and stop it when this block ends.
+    # The tool server is a separate program, so hand it our environment (it holds the app's login)
+    async with Client(PythonStdioTransport(SERVER, env=dict(os.environ))) as mcp:
         # Describe each tool in the format the model expects.
         # The descriptions are the docstrings you wrote in server.py.
         tools = []
