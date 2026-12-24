@@ -35,8 +35,13 @@ def model_client() -> OpenAI:
     return OpenAI(base_url=f"{config.host}/ai-gateway/mlflow/v1", api_key=token)
 
 
+def print_step(name: str, args: dict) -> None:
+    """Show a tool call in Terminal. The app passes its own version of this."""
+    print(f"-> {name} {args}")
+
+
 @mlflow.trace(name="copilot", span_type="AGENT")
-async def ask(question: str) -> str:
+async def ask(question: str, on_step=print_step) -> str:
     """Send one question to the model, along with the tools it may ask for."""
     llm = model_client()
     messages = [
@@ -96,7 +101,7 @@ async def ask(question: str) -> str:
             for call in reply.tool_calls:
                 try:
                     args = json.loads(call.function.arguments or "{}")  # JSON text -> dict
-                    print(f"-> {call.function.name} {args}")
+                    on_step(call.function.name, args)
                     # raise_on_error=False: errors come back as text, so the model can fix them
                     # A span is one timed step inside the trace
                     with mlflow.start_span(name=call.function.name, span_type="TOOL") as span:

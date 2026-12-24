@@ -3,3 +3,4 @@ databricks-sdk==0.180.0
 sqlglot==30.41.0
 openai==3.76.1
 mlflow[databricks]==3.19.0
+streamlit==1.69.0

@@ -1,0 +1,163 @@
+/* Taxi stripe across the top of the page */
+.stApp::before {
+  content: "";
+  position: fixed;
+  inset: 0 0 auto 0;
+  height: 12px;
+  z-index: 1000000;
+  background: repeating-conic-gradient(#0B101D 0 25%, #FFC21A 0 50%) 0 0 / 12px 12px;
+}
+.stAppHeader { background: transparent; }
+.stMainBlockContainer { padding-top: 2.25rem; max-width: 900px; padding-inline: 1rem; }
+
+/* Bottom bar: the road surface, lined up with the text */
+.stBottom, .stBottom > div { background: #0B101D; }
+[data-testid="stBottomBlockContainer"] { max-width: 900px; padding: 1.25rem 1rem 1.5rem; }
+
+.st-key-topbar { min-height: 2.5rem; }
+
+/* Start page */
+.st-key-start { padding-top: 3vh; }
+.st-key-start h1 { line-height: 1; padding-bottom: 0.5rem; }
+[class*="st-key-example_"] button {
+  align-items: flex-start;
+  justify-content: flex-start;
+  min-height: 9.5rem;
+  padding: 1rem 1.1rem;
+  text-align: left;
+  background: #1A2440;
+  transition: transform 0.15s, border-color 0.15s;
+}
+[class*="st-key-example_"] button > div { justify-content: flex-start; }
+[class*="st-key-example_"] button p { line-height: 1.5; }
+[class*="st-key-example_"] button * { white-space: normal; overflow: visible; }  /* wrap long questions */
+[class*="st-key-example_"] button [role="img"] {
+  font-size: 1.75rem;
+  color: #FFC21A;
+}
+[class*="st-key-example_"] button:hover {
+  transform: translateY(-3px);
+  border-color: #FFC21A;
+  color: inherit;
+}
+
+/* The city, fixed to the bottom of the start page */
+.city {
+  position: fixed;
+  inset: auto 0 6.1rem 0;
+  height: min(34vh, calc(100vh - 36rem));  /* stays below the caption in short windows */
+  pointer-events: none;
+}
+.buildings {
+  position: absolute;
+  inset: 0 0 30px 0;
+  display: flex;
+  align-items: flex-end;
+}
+.building {
+  flex: 1;
+  pointer-events: auto;
+  /* lit windows on a dark wall */
+  background:
+    radial-gradient(circle, #FFD666 1.6px, transparent 2px) 0 6px / 33.4% 26px,
+    radial-gradient(circle, #46557F 1.6px, transparent 2px) 0 0 / 33.4% 13px,
+    #24304F;
+}
+.building:nth-child(3n) { background-position: 60% 14px, 0 4px; background-color: #1D2743; }
+.building:nth-child(5n) { background-position: 30% 20px, 0 8px; background-color: #2B3960; }
+.building:hover, .building.quietest { background: #FFC21A; }
+
+.moon {
+  position: absolute;
+  bottom: calc(100% + 8vh);
+  right: 7vw;
+  width: 64px;
+  height: 64px;
+  border-radius: 50%;
+  background: #F6EBC8;
+  box-shadow: 0 0 60px 12px #F6EBC833;
+}
+
+/* The road and the taxi */
+.road {
+  position: absolute;
+  inset: auto 0 0 0;
+  height: 30px;
+  overflow: hidden;
+  background:
+    repeating-linear-gradient(90deg, #6B7695 0 24px, transparent 24px 52px) 0 24px / 100% 2px no-repeat,
+    #0B101D;
+}
+.taxi {
+  position: absolute;
+  bottom: 7px;
+  left: -60px;
+  width: 46px;
+  height: 11px;
+  border-radius: 4px 7px 2px 2px;
+  background: repeating-conic-gradient(#0B101D 0 25%, #FFC21A 0 50%) 0 5px / 6px 4px repeat-x, #FFC21A;
+  animation: drive 18s linear infinite;
+}
+.taxi::before {  /* cabin and windows */
+  content: "";
+  position: absolute;
+  left: 9px;
+  bottom: 11px;
+  width: 24px;
+  height: 7px;
+  border-radius: 5px 7px 0 0;
+  background: linear-gradient(90deg, #9FB4DD 45%, #FFC21A 45% 55%, #9FB4DD 55%) center / 18px 5px no-repeat, #FFC21A;
+}
+.taxi::after {  /* wheels */
+  content: "";
+  position: absolute;
+  inset: auto 6px -4px 6px;
+  height: 8px;
+  background:
+    radial-gradient(#C9D1E4 30%, #05070D 34% 68%, transparent 72%) left / 8px 8px no-repeat,
+    radial-gradient(#C9D1E4 30%, #05070D 34% 68%, transparent 72%) right / 8px 8px no-repeat;
+}
+.taxi i {  /* headlight */
+  position: absolute;
+  left: 44px;
+  top: 0;
+  width: 60px;
+  height: 14px;
+  background: linear-gradient(90deg, #FFE9A8AA, transparent);
+  clip-path: polygon(0 30%, 100% 0, 100% 100%, 0 60%);
+}
+@keyframes drive { to { left: 105%; } }
+@media (prefers-reduced-motion: reduce) { .taxi { animation: none; left: 12%; } }
+
+/* No room for the city on phones and short windows */
+@media (max-width: 760px), (max-height: 700px) {
+  .city, .st-key-start [data-testid="stCaptionContainer"] { display: none; }
+  [class*="st-key-example_"] button { min-height: 0; }
+  .st-key-start h1 { font-size: 3rem; }
+}
+
+/* Your questions: yellow bubble on the right */
+[class*="st-key-question_"] {
+  width: fit-content;
+  max-width: 80%;
+  margin: 1.25rem 0 0.25rem auto;
+  padding: 0.65rem 1rem;
+  background: #FFC21A;
+  border-radius: 14px 14px 4px 14px;
+}
+[class*="st-key-question_"] p { color: #0F1628; font-weight: 550; }
+
+/* The agent's steps follow a dashed road line */
+.stExpander [data-testid="stExpanderDetails"] > div {
+  border-left: 2px dashed #FFC21A;
+  padding-left: 1rem;
+}
+
+/* Brighter SQL colours, easier to read on dark blue */
+.stCode .token.keyword { color: #8DB8FF !important; }
+.stCode .token.string, .stCode .token.number { color: #7FE0A8 !important; }
+
+/* Tables in answers */
+.stMarkdown table { font-size: 0.875rem; }
+.stMarkdown th { background: #1A2440; }
+.stMarkdown td:first-child { min-width: 7rem; }  /* keeps dates on one line */
