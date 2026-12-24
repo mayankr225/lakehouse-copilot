@@ -12,10 +12,10 @@ from openai import OpenAI
 MODEL = "system.ai.gpt-oss-120b"
 PROFILE = os.getenv("DATABRICKS_CONFIG_PROFILE", "lakehouse")
 SERVER = Path("mcp_server/server.py")  # FastMCP starts this file as the tool server
-MAX_STEPS = 15  # stop a confused model from looping forever
+MAX_STEPS = 25  # a full investigation takes 11 to 24 rounds; also stops a confused model from looping forever
 
-# The model reads this before every question. We'll write a better one in Step 2.
-SYSTEM_PROMPT = "You are an on-call data engineer. Use the tools to answer from real data."
+# The model reads this before every question. It's a separate file so git shows each change.
+SYSTEM_PROMPT = Path("agent/prompt.md").read_text()
 
 
 def model_client() -> OpenAI:
@@ -53,21 +53,38 @@ async def ask(question: str) -> str:
                 },
             })
 
-        for _ in range(MAX_STEPS):
-            response = llm.chat.completions.create(model=MODEL, messages=messages, tools=tools)
+        for step in range(MAX_STEPS):
+            last_round = step == MAX_STEPS - 1
+            if last_round:
+                # Out of rounds: no more tools, so it has to answer with what it found
+                messages.append({"role": "user", "content": "You are out of tool calls. Write your final answer now from what you found."})
+
+            response = llm.chat.completions.create(
+                model=MODEL, messages=messages, tools=tools,
+                tool_choice="none" if last_round else "auto",
+            )
             reply = response.choices[0].message
 
             # No tool requested: the model is done, so this is the answer
             if not reply.tool_calls:
                 if reply.content:
                     return reply.content
+                if last_round:
+                    break
                 # gpt-oss sometimes ends a turn with only hidden reasoning and no
-                # text or tool call. Ask it to carry on instead of returning nothing.
-                messages.append({"role": "user", "content": "Continue: call the next tool, or give your final answer."})
-                continue
+                # text or tool call. Ask again, and this time it must call a tool.
+                response = llm.chat.completions.create(
+                    model=MODEL, messages=messages, tools=tools, tool_choice="required",
+                )
+                reply = response.choices[0].message
+                if not reply.tool_calls:
+                    continue
 
-            # Remember what the model asked for
-            messages.append(reply.model_dump(exclude_none=True))
+            # Remember what the model asked for, but not its hidden reasoning.
+            # If it sees that again, it starts writing tool calls there instead of making them.
+            assistant = reply.model_dump(exclude_none=True)
+            assistant.pop("reasoning_content", None)
+            messages.append(assistant)
 
             # Run each tool it asked for and add the result to the conversation
             for call in reply.tool_calls:
