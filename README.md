@@ -1,14 +1,16 @@
 # Lakehouse Copilot
 
-A data pipeline on Databricks that turns raw NYC taxi trips into daily KPIs, with data quality checks, a quarantine for bad records, and a log of every run. An MCP server on top gives AI clients guarded, read-only access to the data and to a searchable set of runbooks, so they can look into data problems with real numbers.
+An AI agent that investigates data problems in a Databricks lakehouse. Ask it a question such as "Was anything wrong with the pipeline in February?" and it queries the tables, checks the run log and quality results, searches the runbooks, and answers with its evidence.
 
-The pipeline runs as a Lakeflow Job on Unity Catalog and Delta tables. Document search uses Databricks AI Search.
+![Chat app start page: three example questions above a night skyline where each building is one day of taxi trips](docs/images/chat-app.png)
+
+Underneath is a complete pipeline that turns raw NYC taxi trips into daily KPIs, with data quality checks, a quarantine for bad records and a log of every run. An MCP server gives the agent, or any other MCP client, guarded read-only access to it. The pipeline runs as a Lakeflow Job on Unity Catalog and Delta tables, and the agent runs in a chat app on Databricks Apps.
 
 ![Lakeflow Job run history with all five tasks successful: Bronze, Silver, Gold, Descriptions and Build_Doc_Chunks](docs/images/job-run.png)
 
 ## Architecture
 
-![Architecture: a Lakeflow Job fills the copilot catalog, document search indexes the runbooks and table descriptions, and an MCP server gives AI clients four tools over both](docs/images/architecture.svg)
+![Architecture: a Lakeflow Job fills the copilot catalog, document search indexes the runbooks and table descriptions, an MCP server offers four tools over both, and an agent uses them to answer questions in a chat app, with traces in MLflow](docs/images/architecture.svg)
 
 All tables live in the `copilot` catalog.
 
@@ -91,7 +93,33 @@ The job's last task, `06_build_doc_chunks`, splits the documentation into small,
 
 `search_docs` returns at most five results. Errors come back as text, so the AI can correct a query and try again.
 
-The server signs in with a saved Databricks CLI login, so there are no tokens in the code. Queries run with that login's permissions. For shared use, give it a login with read-only access to the `copilot` catalog.
+On your own machine the server signs in with a saved Databricks CLI login, and inside the chat app it uses the app's own service principal, so there are no tokens in the code. Queries run with that login's permissions. The app's service principal can only read the `copilot` catalog.
+
+## Agent
+
+[`agent/agent.py`](agent/agent.py) connects a language model, `gpt-oss-120b` on Databricks, to the four MCP tools. The model chooses a tool, the agent runs it and returns the result, and this repeats until the model can answer or reaches 25 rounds.
+
+The instructions are in [`agent/prompt.md`](agent/prompt.md). For a simple fact, the agent runs one or two queries. For a problem, it works like an on-call engineer:
+
+1. Check the run log for runs that did not succeed.
+2. Check the quality results, because a successful run can still contain bad data.
+3. Look at the rows behind each failed rule.
+4. Look for bad values that passed the checks.
+5. Search the runbooks before naming a cause.
+
+It also has to separate incidents from normal noise, name the table behind every number, and say so when the data does not show the cause.
+
+**Handling model failures.** The model sometimes returns an empty reply, with its next tool call written in its hidden reasoning. The agent keeps that reasoning out of the conversation, asks again with a tool call required, and turns the tools off in the last round so the model has to answer.
+
+**Tracing.** Every question is saved as an MLflow trace, with the input, output and duration of each model and tool call.
+
+## Testing the agent
+
+[`tests/eval_questions.yml`](tests/eval_questions.yml) has eight questions with known answers: simple facts, the simulated incidents, a bad fare that passed the quality checks, a real drop in trips caused by a blizzard, and a question the data cannot answer. `tests/run_evals.py` asks one question and lists the expected facts missing from the answer. It accepts different spellings, so `2016-02-05` and `Feb 5` both count.
+
+## Chat app
+
+[`app/app.py`](app/app.py) is a Streamlit chat page that runs on Databricks Apps. It shows each step while the agent works, including the SQL it runs, and folds the steps away when the answer is ready. The skyline on the start page is a chart: each building is one day, and its height is that day's number of trips.
 
 ## Running it
 
@@ -112,7 +140,7 @@ After the first pipeline run:
 2. On `ops.doc_chunks`, create an index named `doc_chunks_index` in the `ops` schema: primary key `chunk_id`, embedding source column `text`, embedding model `databricks-qwen3-embedding-0-6b`, sync mode Triggered.
 3. Run `07_vector_index` to test the search.
 
-**MCP server**
+**MCP server, agent and app**
 
 With Python 3.13 and the [Databricks CLI](https://docs.databricks.com/aws/en/dev-tools/cli/install) installed:
 
@@ -133,6 +161,26 @@ fastmcp call mcp_server/server.py search_docs question="Some fares look about 10
 | `DATABRICKS_CONFIG_PROFILE` | The CLI login to use | `lakehouse` |
 | `DATABRICKS_WAREHOUSE_ID` | The SQL warehouse that runs queries | The first one in the workspace |
 
+Ask the agent a question, run an evaluation question, or open the chat app:
+
+```bash
+python agent/agent.py "Which day had the fewest taxi trips?"
+python tests/run_evals.py fares_feb_20
+streamlit run app/app.py
+```
+
+**Deploying the app**
+
+1. Create a Databricks App from this repository. [`app.yaml`](app.yaml) holds the start command.
+2. Add two resources: a SQL warehouse with the key `sql-warehouse` (Can use), and the MLflow experiment `/Shared/lakehouse-copilot` (Can edit).
+3. Give the app's service principal read access:
+
+```sql
+GRANT USE CATALOG, USE SCHEMA, SELECT ON CATALOG copilot TO `<service-principal-id>`;
+```
+
+4. Deploy the `main` branch.
+
 ## Notebooks
 
 | Notebook | Purpose |
@@ -149,4 +197,4 @@ fastmcp call mcp_server/server.py search_docs question="Some fares look about 10
 
 ## Tech stack
 
-Databricks, Unity Catalog, Delta Lake, PySpark, Lakeflow Jobs, Databricks AI Search, Model Context Protocol (FastMCP), Databricks SDK for Python and sqlglot.
+Databricks, Unity Catalog, Delta Lake, PySpark, Lakeflow Jobs, Databricks AI Search, Model Context Protocol (FastMCP), MLflow, Databricks Apps, Streamlit, OpenAI Python client, Databricks SDK for Python and sqlglot.

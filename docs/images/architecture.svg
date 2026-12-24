@@ -1,6 +1,6 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1120 430" width="1120" height="430" role="img" aria-labelledby="t d">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1196 430" width="1196" height="430" role="img" aria-labelledby="t d">
 <title id="t">Lakehouse Copilot architecture</title>
-<desc id="d">A Lakeflow Job loads NYC taxi trips into bronze, silver and gold tables in the copilot catalog, document search indexes the runbooks and table descriptions, and an MCP server gives AI clients four read-only tools over both.</desc>
+<desc id="d">A Lakeflow Job loads NYC taxi trips into bronze, silver and gold tables in the copilot catalog, document search indexes the runbooks and table descriptions, and an MCP server offers four read-only tools over both. An agent uses the tools to answer questions from a chat app, and saves every step to MLflow.</desc>
 <defs>
 <style>
 text { font-family: -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif; fill: #1e293b; }
@@ -14,7 +14,7 @@ text.on-dark { fill: #ffffff; }
 <marker id="h" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#94a3b8"/></marker>
 <marker id="hs" viewBox="0 0 10 10" refX="1" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M10,0 L0,5 L10,10 z" fill="#94a3b8"/></marker>
 </defs>
-<rect x="1" y="1" width="1118" height="428" rx="18" fill="#ffffff" stroke="#e2e8f0" stroke-width="2"/>
+<rect x="1" y="1" width="1194" height="428" rx="18" fill="#ffffff" stroke="#e2e8f0" stroke-width="2"/>
 <rect x="24" y="62" width="136" height="60" rx="10" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.5"/>
 <text x="92" y="88" class="name" text-anchor="middle">NYC taxi trips</text>
 <text x="92" y="107" class="small" text-anchor="middle">sample dataset</text>
@@ -67,9 +67,17 @@ text.on-dark { fill: #ffffff; }
 <text x="907" y="267" class="code" text-anchor="middle">run_sql</text>
 <rect x="844" y="290" width="126" height="40" rx="8" fill="#ffffff" stroke="#c7d2fe" stroke-width="1.5"/>
 <text x="907" y="315" class="code" text-anchor="middle">search_docs</text>
-<rect x="1022" y="175" width="76" height="80" rx="14" fill="#4f46e5"/>
-<text x="1060" y="211" class="heading on-dark" text-anchor="middle">AI</text>
-<text x="1060" y="232" class="name on-dark" text-anchor="middle">client</text>
+<rect x="1022" y="40" width="150" height="66" rx="10" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.5"/>
+<text x="1097" y="68" class="name" text-anchor="middle">Chat app</text>
+<text x="1097" y="88" class="small" text-anchor="middle">Databricks Apps</text>
+<rect x="1022" y="165" width="150" height="100" rx="14" fill="#4f46e5"/>
+<text x="1097" y="210" class="heading on-dark" text-anchor="middle">Agent</text>
+<text x="1097" y="232" class="small on-dark" text-anchor="middle">gpt-oss-120b</text>
+<rect x="1022" y="322" width="150" height="66" rx="10" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.5"/>
+<text x="1097" y="350" class="name" text-anchor="middle">MLflow</text>
+<text x="1097" y="370" class="small" text-anchor="middle">trace of every step</text>
+<line x1="1097" y1="110" x2="1097" y2="161" class="arrow" marker-end="url(#h)" marker-start="url(#hs)"/>
+<line x1="1097" y1="265" x2="1097" y2="318" class="arrow" marker-end="url(#h)"/>
 <line x1="160" y1="92" x2="192" y2="92" class="arrow" marker-end="url(#h)"/>
 <line x1="160" y1="172" x2="192" y2="172" class="arrow" marker-end="url(#h)"/>
 <line x1="160" y1="342" x2="192" y2="342" class="arrow" marker-end="url(#h)"/>
