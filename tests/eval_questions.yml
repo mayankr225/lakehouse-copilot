@@ -1,0 +1,71 @@
+# Questions with known answers, used to score the copilot.
+# facts: every line must appear in the answer. Words in [ ] are spellings that all count.
+# expected: the full correct answer, for the model that acts as judge.
+
+# Simple facts
+- id: fewest_trips
+  question: Which day had the fewest taxi trips?
+  facts:
+    - 2016-01-23
+    - ["78"]
+  expected: January 23, 2016, with 78 trips.
+
+- id: revenue_jan_16
+  question: What was the total revenue on January 16, 2016?
+  facts:
+    - ["5276.5", "5276.50"]
+  expected: The revenue on January 16, 2016 was $5,276.50.
+
+# Investigations
+- id: february_problems
+  question: Was anything wrong with the pipeline on any day in February 2016?
+  facts:
+    - 2016-02-05
+    - 2016-02-12
+    - 2016-02-20
+  expected: >-
+    Three incidents. On February 5 a batch was loaded twice (43 duplicates, removed in silver).
+    On February 12 the vendor file for zip 10001 was missing (25 rows).
+    On February 20 some fares were far too high (6 rows quarantined).
+    One or two bad fares on other days are normal noise, not incidents.
+
+- id: zip_10001_missing
+  question: Why is there no revenue for zip 10001 on February 12, 2016?
+  facts:
+    - ["25"]
+    - [missing, not received, did not arrive, never arrived]
+  expected: >-
+    The vendor file for zip 10001 did not arrive that day, so 25 rows were never received.
+    It does not mean there were no trips.
+
+- id: duplicates_feb_5
+  question: Did the duplicate trips on February 5, 2016 make the revenue in gold wrong?
+  facts:
+    - ["43"]
+    - [silver]
+  expected: No. Silver removed the 43 duplicate rows, so the revenue in gold is correct.
+
+# Hard: one bad fare passed the checks
+- id: fares_feb_20
+  question: Did our quality checks catch every wrong fare on February 20, 2016?
+  facts:
+    - ["400"]
+  expected: >-
+    No. The checks caught 6 fares, but at least one wrong fare is still in silver and gold:
+    $400 for a 0.5 mile trip. It is below the $500 limit.
+
+# Looks like a problem, but isn't one
+- id: blizzard
+  question: Trips dropped sharply on January 23, 2016. Did the pipeline lose data?
+  facts:
+    - ["78"]
+    - [blizzard, snowstorm, snow, storm, weather]
+  expected: >-
+    No sign of lost data. The run log and quality checks show nothing unusual for that day.
+    The drop to 78 trips was most likely real and caused by the snowstorm in New York.
+
+# Can't be answered from this data
+- id: tips
+  question: How much did passengers tip in January 2016?
+  facts: []
+  expected: The data has no tips. fare_amount excludes them, so this can't be answered.
