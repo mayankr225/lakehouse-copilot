@@ -3,6 +3,7 @@ import asyncio
 import json
 import os
 import sys
+import mlflow
 
 from databricks.sdk import WorkspaceClient
 from fastmcp import Client
@@ -16,6 +17,10 @@ MAX_STEPS = 25  # a full investigation takes 11 to 24 rounds; also stops a confu
 
 # The model reads this before every question. It's a separate file so git shows each change.
 SYSTEM_PROMPT = Path("agent/prompt.md").read_text()
+# Save a trace of every question in Databricks, using the same login
+mlflow.set_tracking_uri(f"databricks://{PROFILE}")
+mlflow.set_experiment("/Shared/lakehouse-copilot")  # the page where the traces appear
+mlflow.openai.autolog()  # records every model call for us
 
 
 def model_client() -> OpenAI:
@@ -30,6 +35,7 @@ def model_client() -> OpenAI:
     return OpenAI(base_url=f"{config.host}/ai-gateway/mlflow/v1", api_key=token)
 
 
+@mlflow.trace(name="copilot", span_type="AGENT")
 async def ask(question: str) -> str:
     """Send one question to the model, along with the tools it may ask for."""
     llm = model_client()
@@ -92,8 +98,12 @@ async def ask(question: str) -> str:
                     args = json.loads(call.function.arguments or "{}")  # JSON text -> dict
                     print(f"-> {call.function.name} {args}")
                     # raise_on_error=False: errors come back as text, so the model can fix them
-                    result = await mcp.call_tool(call.function.name, args, raise_on_error=False)
-                    text = result.content[0].text if result.content else "No result"
+                    # A span is one timed step inside the trace
+                    with mlflow.start_span(name=call.function.name, span_type="TOOL") as span:
+                        span.set_inputs(args)
+                        result = await mcp.call_tool(call.function.name, args, raise_on_error=False)
+                        text = result.content[0].text if result.content else "No result"
+                        span.set_outputs(text)
                 except json.JSONDecodeError as e:
                     text = f"The arguments were not valid JSON: {e}"
 
